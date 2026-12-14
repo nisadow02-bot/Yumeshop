@@ -1490,6 +1490,7 @@ function openTopupConfirmModal() {
         return;
     }
 
+    window._tempTopupSlip = '';
     const s = appState.settings;
     openModal({
         title: 'ยืนยันรายละเอียดการโอนเงิน',
@@ -1508,7 +1509,7 @@ function openTopupConfirmModal() {
                 <!-- Centered QR Code -->
                 <div class="flex flex-col items-center text-center space-y-2">
                     ${s.qrImageUrl ? `
-                        <div class="w-48 h-48 rounded-2xl border t-border bg-white p-2 shadow-sm flex items-center justify-center">
+                        <div class="w-44 h-44 rounded-2xl border t-border bg-white p-2 shadow-sm flex items-center justify-center">
                             <img src="${s.qrImageUrl}" alt="QR Code รับเงิน" onclick="openImageLightbox('${s.qrImageUrl}', 'QR Code รับเงิน')" class="w-full h-full object-contain rounded-xl cursor-zoom-in">
                         </div>
                         <span class="text-[10px] t-text-muted">แตะที่รูป QR Code เพื่อขยายใหญ่</span>
@@ -1532,12 +1533,138 @@ function openTopupConfirmModal() {
                         </div>
                     </div>
                 </div>
+
+                <!-- Slip Upload Box -->
+                <div class="t-bg-app border t-border rounded-2xl p-3 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold"><i class="fa-solid fa-receipt mr-1.5 text-emerald-600"></i>แนบรูปสลิปโอนเงิน</span>
+                        <span id="topup-slip-status" class="text-[10px] text-rose-600 font-medium">* กรุณาแนบสลิป</span>
+                    </div>
+                    <label class="w-full t-bg-card t-bg-card-hover border border-dashed t-border rounded-2xl p-3 flex flex-col items-center justify-center gap-1 cursor-pointer transition">
+                        <div id="topup-slip-preview-wrap" class="flex flex-col items-center gap-1 text-center">
+                            <i class="fa-solid fa-cloud-arrow-up text-lg t-text-muted"></i>
+                            <span class="text-[11px] font-semibold">แตะเพื่อเลือกรูปสลิปโอนเงิน</span>
+                            <span class="text-[9px] t-text-muted">รองรับไฟล์รูปภาพ JPG, PNG</span>
+                        </div>
+                        <input type="file" accept="image/*" class="hidden" onchange="handleTopupSlipUpload(this)">
+                    </label>
+                </div>
             </div>
-            <p class="text-[11px] t-text-muted text-center">เมื่อโอนเงินเรียบร้อยแล้ว กดปุ่ม "ยืนยันโอนเงินแล้ว" เพื่อส่งรายการให้แอดมินตรวจสอบ</p>
+            <div class="bg-[#06C755]/10 border border-[#06C755]/30 rounded-2xl p-3 text-center space-y-1">
+                <div class="text-[11px] font-bold text-[#06C755]">
+                    <i class="fa-brands fa-line mr-1 text-sm"></i>หลังยืนยัน สามารถกดส่งสลิปทาง LINE แอดมินได้ทันที
+                </div>
+                <div class="text-[10px] t-text-muted">LINE แอดมิน: <strong class="t-text-main">${escapeHTML(s.lineIdText)}</strong></div>
+            </div>
         `,
         footerHTML: `
             <button onclick="closeModal()" class="t-btn-outline px-4 py-2 rounded-full text-xs">ยกเลิก</button>
             <button onclick="submitTopupRequest(${amount})" class="t-btn-primary px-5 py-2 rounded-full text-xs font-bold">ยืนยันโอนเงินแล้ว</button>
+        `
+    });
+}
+
+function handleTopupSlipUpload(input) {
+    const file = input.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+            // Compress image slightly to keep localStorage & IndexedDB lightweight
+            const canvas = document.createElement('canvas');
+            const maxDim = 800;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+                if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+                else { w = Math.round(w * maxDim / h); h = maxDim; }
+            }
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            window._tempTopupSlip = canvas.toDataURL('image/jpeg', 0.8);
+
+            const wrap = document.getElementById('topup-slip-preview-wrap');
+            const status = document.getElementById('topup-slip-status');
+            if (wrap) {
+                wrap.innerHTML = `
+                    <img src="${window._tempTopupSlip}" alt="Slip Preview" class="max-h-36 rounded-xl object-contain border t-border">
+                    <span class="text-[10px] text-emerald-700 font-bold mt-1">แนบรูปสลิปเรียบร้อยแล้ว (แตะเพื่อเปลี่ยนรูป)</span>
+                `;
+            }
+            if (status) {
+                status.textContent = 'แนบสลิปแล้ว ✓';
+                status.className = 'text-[10px] text-emerald-600 font-bold';
+            }
+        };
+        img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+}
+
+async function submitTopupRequest(amount) {
+    const user = getCurrentUser();
+    if (!user) return;
+    if (!window._tempTopupSlip) {
+        showToast('กรุณาแนบรูปสลิปโอนเงินก่อนกดยืนยัน', true);
+        return;
+    }
+    const s = appState.settings;
+
+    const newTopup = {
+        id: 'TOP' + Date.now(),
+        userId: user.userId,
+        memberId: user.memberId,
+        userName: user.name,
+        amount: Number(amount),
+        slipImage: window._tempTopupSlip,
+        status: 'pending',
+        createdAt: formatThaiDateTime()
+    };
+
+    window._tempTopupSlip = '';
+    appState.topups.unshift(newTopup);
+    await persistState();
+    renderApp();
+
+    const slipSummary = `แจ้งโอนเงินเติมเครดิต Yume shop\nรหัสสมาชิก: ${user.memberId} (${user.name})\nยอดโอน: ${Number(amount).toLocaleString()} บาท\nรหัสรายการ: ${newTopup.id}`;
+
+    openModal({
+        title: 'ส่งสลิปให้แอดมินตรวจสอบยอด',
+        bodyHTML: `
+            <div class="text-center space-y-3">
+                <div class="w-12 h-12 rounded-full bg-amber-500/15 text-amber-600 flex items-center justify-center mx-auto text-xl">
+                    <i class="fa-solid fa-clock"></i>
+                </div>
+                <div class="space-y-1">
+                    <div class="font-bold text-sm">ส่งสลิปและสร้างยอดโอน ${Number(amount).toLocaleString()} บาท สำเร็จ!</div>
+                    <p class="text-[11px] t-text-muted">สถานะ: <span class="text-amber-600 font-bold">รออนุมัติยอด</span> สามารถกดปุ่มด้านล่างเพื่อทักแจ้งแอดมินทาง LINE ได้ทันที</p>
+                </div>
+
+                <div class="t-bg-card border t-border rounded-2xl p-3 text-left space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[10px] font-bold t-text-muted">ข้อมูลแจ้งโอน (คัดลอกส่งพร้อมสลิป):</span>
+                        <button onclick="copyText(\`${escapeHTML(slipSummary)}\`, 'คัดลอกข้อความแจ้งโอนแล้ว')" class="t-btn-outline px-2.5 py-0.5 rounded-full text-[10px] font-medium">
+                            <i class="fa-regular fa-copy mr-1"></i>คัดลอกข้อความ
+                        </button>
+                    </div>
+                    <div class="text-[11px] leading-relaxed">
+                        รหัสสมาชิก: <strong>${escapeHTML(user.memberId)}</strong> (${escapeHTML(user.name)})<br>
+                        ยอดโอน: <strong class="text-emerald-700">${Number(amount).toLocaleString()} บาท</strong><br>
+                        LINE แอดมิน: <strong>${escapeHTML(s.lineIdText)}</strong>
+                    </div>
+                </div>
+
+                <a href="${escapeHTML(s.lineUrl)}" target="_blank" rel="noopener noreferrer" class="w-full bg-[#06C755] hover:opacity-95 text-white rounded-full py-3 px-4 flex items-center justify-center gap-2 font-bold text-xs shadow-sm transition active:scale-98">
+                    <i class="fa-brands fa-line text-lg"></i>
+                    <span>ส่งสลิปทาง LINE แอดมิน (${escapeHTML(s.lineIdText)})</span>
+                </a>
+            </div>
+        `,
+        footerHTML: `
+            <button onclick="closeModal()" class="t-btn-outline px-5 py-2 rounded-full text-xs font-medium">ปิดหน้าต่าง</button>
         `
     });
 }
@@ -2331,6 +2458,21 @@ function renderAdminTopupsTab() {
                 </div>
                 <div class="text-base font-bold shrink-0">฿${Number(t.amount).toLocaleString()}</div>
             </div>
+
+            ${t.slipImage ? `
+                <div class="t-bg-app border t-border rounded-2xl p-2 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5">
+                        <img src="${t.slipImage}" alt="สลิปโอนเงิน" onclick="openImageLightbox('${t.slipImage}', 'สลิปโอนเงิน - ${escapeHTML(t.memberId)} (฿${Number(t.amount).toLocaleString()})')" class="w-12 h-12 rounded-xl object-cover border t-border cursor-zoom-in">
+                        <div>
+                            <div class="text-[11px] font-bold">หลักฐานสลิปโอนเงิน</div>
+                            <div class="text-[10px] t-text-muted">แตะที่รูปเพื่อขยายดูสลิปเต็มจอ</div>
+                        </div>
+                    </div>
+                    <button onclick="openImageLightbox('${t.slipImage}', 'สลิปโอนเงิน - ${escapeHTML(t.memberId)} (฿${Number(t.amount).toLocaleString()})')" class="t-btn-outline px-3 py-1 rounded-full text-[10px] font-semibold shrink-0">
+                        ดูสลิป
+                    </button>
+                </div>
+            ` : ''}
 
             ${t.status === 'pending' ? `
                 <div class="grid grid-cols-2 gap-2.5">
