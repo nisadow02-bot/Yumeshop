@@ -1321,35 +1321,6 @@
             `;
         }
 
-        function handleSlipFileSelect(input) {
-            const file = input.files[0];
-            if (!file) return;
-            compressImageFile(file, 450, 0.72).then(dataUrl => {
-                pendingSlipBase64 = dataUrl;
-                const previewWrap = document.getElementById('slip-upload-preview');
-                if (previewWrap) {
-                    previewWrap.innerHTML = `
-                        <div class="relative inline-block">
-                            <img src="${pendingSlipBase64}" class="max-h-36 rounded-xl border theme-border mx-auto object-contain">
-                            <button type="button" onclick="clearPendingSlip()" class="mt-1.5 px-3 py-1 rounded-full bg-rose-600 text-white text-[10px] font-semibold">
-                                <i class="fa-solid fa-trash mr-1"></i>เปลี่ยนรูปสลิป
-                            </button>
-                        </div>
-                    `;
-                }
-            });
-        }
-
-        function clearPendingSlip() {
-            pendingSlipBase64 = '';
-            const previewWrap = document.getElementById('slip-upload-preview');
-            const inputEl = document.getElementById('topup-slip-input');
-            if (inputEl) inputEl.value = '';
-            if (previewWrap) {
-                previewWrap.innerHTML = `<span class="text-[11px] theme-text-muted"><i class="fa-solid fa-image mr-1"></i>ยังไม่ได้เลือกรูปสลิป</span>`;
-            }
-        }
-
         function openTopupConfirmModal() {
             const input = document.getElementById('topup-amount-input');
             const rawVal = input ? input.value.trim() : '';
@@ -1360,7 +1331,6 @@
                 return;
             }
 
-            pendingSlipBase64 = '';
             const s = appState.settings;
             openModal(`
                 <div class="space-y-3.5 text-center">
@@ -1390,20 +1360,6 @@
                         </div>
                     </div>
 
-                    <!-- ช่องแนบรูปสลิปโอนเงิน -->
-                    <div class="theme-card rounded-2xl p-3 space-y-2 text-left">
-                        <div class="flex items-center justify-between">
-                            <span class="text-xs font-bold"><i class="fa-solid fa-receipt text-emerald-600 mr-1"></i>แนบรูปสลิปโอนเงิน</span>
-                            <label class="px-3 py-1 rounded-full theme-btn-primary text-[10px] font-semibold cursor-pointer">
-                                <i class="fa-solid fa-upload mr-1"></i>เลือกรูปสลิป
-                                <input id="topup-slip-input" type="file" accept="image/*" class="hidden" onchange="handleSlipFileSelect(this)">
-                            </label>
-                        </div>
-                        <div id="slip-upload-preview" class="rounded-xl border border-dashed theme-border p-3 text-center" style="background-color: var(--bg-frame);">
-                            <span class="text-[11px] theme-text-muted"><i class="fa-solid fa-image mr-1"></i>กรุณาอัปโหลดรูปสลิปเพื่อส่งตรวจสอบ</span>
-                        </div>
-                    </div>
-
                     <div class="p-2.5 rounded-2xl bg-rose-50 border border-rose-200 text-[11px] text-rose-700 font-medium">
                         อย่าลืมใส่ข้อความกำกับสลิป: <b>“${escapeHtml(s.slipNoteText)}”</b>
                     </div>
@@ -1419,28 +1375,21 @@
             const user = getCurrentUser();
             if (!user) return;
 
-            if (!pendingSlipBase64) {
-                showToast('กรุณาแนบรูปสลิปโอนเงินก่อนกดยืนยัน', true);
-                return;
-            }
-
             const newTopup = {
                 id: 'TOP-' + Math.floor(100000 + Math.random() * 900000),
                 userId: user.userId,
                 memberId: user.memberId,
                 userName: user.name,
                 amount: Number(amount),
-                slipImage: pendingSlipBase64,
                 status: 'pending',
                 createdAt: formatThaiDateTime()
             };
 
             appState.topups.unshift(newTopup);
             lastTopupId = newTopup.id;
-            pendingSlipBase64 = '';
             await persistState(true);
 
-            // ยิง API เด้งเข้าชีต Topups ทันทีแบบ Real-time
+            // ยิง API เด้งเข้าชีต Topups และหน้าอนุมัติแอดมินทันทีแบบ Real-time
             if (appState.settings.gasWebAppUrl) {
                 await pushStateToGoogleSheets(true, { action: 'addTopup', topup: newTopup });
             }
@@ -1454,8 +1403,8 @@
                         <i class="fa-solid fa-check"></i>
                     </div>
                     <div>
-                        <h3 class="text-base font-bold">สร้างรายการเติมเงิน ฿${Number(amount).toLocaleString()} สำเร็จ!</h3>
-                        <p class="text-xs theme-text-muted mt-1">ระบบส่งสลิปเข้าหลังบ้านแอดมินแล้ว หรือกดส่งสลิปใน LINE แอดมินด้านล่างเพื่อตรวจสอบยอดรออนุมัติทันที</p>
+                        <h3 class="text-base font-bold">แจ้งเติมเงิน ฿${Number(amount).toLocaleString()} เรียบร้อยแล้ว!</h3>
+                        <p class="text-xs theme-text-muted mt-1">ระบบส่งรายการแจ้งเตือนไปที่หน้าอนุมัติยอดของแอดมินแล้ว สามารถทัก LINE แอดมินด้านล่างเพื่อส่งสลิปยืนยันได้ทันที</p>
                     </div>
                     <div class="theme-card rounded-2xl p-3 text-left text-xs space-y-1">
                         <div class="flex justify-between"><span class="theme-text-muted">รหัสรายการ:</span><span class="font-bold">${escapeHtml(newTopup.id)}</span></div>
