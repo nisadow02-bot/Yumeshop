@@ -1407,12 +1407,12 @@
             lastTopupId = newTopup.id;
             // บันทึกลงเครื่องก่อนโดยไม่ส่ง saveFullState ซ้ำซ้อน
             await persistState(false);
-
-            // ยิง API เด้งเข้าชีต Topups และหน้าอนุมัติแอดมินทันทีแบบ Real-time
+            // ยิง API เด้งเข้าชีต Topups, Users และหน้าอนุมัติแอดมินทันทีแบบ Real-time
             if (appState.settings.gasWebAppUrl) {
                 await pushStateToGoogleSheets(true, {
                     action: 'addTopup',
                     topup: newTopup,
+                    user: user,
                     fallbackState: appState
                 });
             }
