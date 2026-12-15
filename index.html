@@ -486,8 +486,10 @@
                     merged.settings = Object.assign({}, def.settings, remote.settings || {}, { gasWebAppUrl: url });
 
                     const topupMap = new Map();
-                    (appState.topups || []).forEach(t => topupMap.set(t.id, t));
                     (remote.topups || []).forEach(t => topupMap.set(t.id, t));
+                    (appState.topups || []).forEach(t => {
+                        if (!topupMap.has(t.id)) topupMap.set(t.id, t);
+                    });
                     merged.topups = Array.from(topupMap.values());
 
                     const userMap = new Map();
@@ -1329,7 +1331,7 @@
                         <p class="text-xs theme-text-muted text-center py-3">ยังไม่มีประวัติการเติมเงิน</p>
                     ` : `
                         <div class="space-y-2 max-h-56 overflow-y-auto custom-scroll">
-                            ${[...userTopups].reverse().map(t => {
+                            ${[...userTopups].sort((a, b) => (b.createdAtTs || 0) - (a.createdAtTs || 0)).map(t => {
                                 const badgeClass = t.status === 'approved'
                                     ? 'bg-emerald-100 text-emerald-700'
                                     : (t.status === 'rejected' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700');
@@ -1414,7 +1416,8 @@
                 userName: user.name,
                 amount: Number(amount),
                 status: 'pending',
-                createdAt: formatThaiDateTime()
+                createdAt: formatThaiDateTime(),
+                createdAtTs: Date.now()
             };
 
             appState.topups.unshift(newTopup);
@@ -2044,14 +2047,17 @@
         }
 
         function renderAdminTopupsTab() {
-            const sortedTopups = [...(appState.topups || [])].sort((a, b) => {
-                const numA = parseInt(String(a.id || '').replace(/\D/g, ''), 10) || 0;
-                const numB = parseInt(String(b.id || '').replace(/\D/g, ''), 10) || 0;
-                if (numB !== numA) return numB - numA;
-                if (a.status === 'pending' && b.status !== 'pending') return -1;
-                if (a.status !== 'pending' && b.status === 'pending') return 1;
-                return 0;
+            const rawTopups = appState.topups || [];
+            const indexedTopups = rawTopups.map((t, idx) => ({ t, idx }));
+            indexedTopups.sort((a, b) => {
+                if (a.t.status === 'pending' && b.t.status !== 'pending') return -1;
+                if (a.t.status !== 'pending' && b.t.status === 'pending') return 1;
+                const tsA = Number(a.t.createdAtTs || 0);
+                const tsB = Number(b.t.createdAtTs || 0);
+                if (tsB !== tsA) return tsB - tsA;
+                return a.idx - b.idx;
             });
+            const sortedTopups = indexedTopups.map(item => item.t);
 
             return `
                 <div class="flex items-center justify-between gap-2 pb-1">
