@@ -183,8 +183,7 @@
 
     <script>
         // =========================================================================
-        // 0. ใส่ลิงก์ Google Apps Script Web App URL ของคุณที่นี่ได้เลย
-        // ตัวอย่าง: const DEFAULT_GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycb.../exec';
+        // 0. ใส่ลิงก์ Google Apps Script Web App URL ของคุณเรียบร้อยแล้ว
         // =========================================================================
         const DEFAULT_GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbyAOnDOzGn_vXHEBueRkZgC1d91lZEPd7vaVOOkSICa68pYSfoXZ86Hr9O5Qig62hxnVQ/exec';
 
@@ -1387,11 +1386,16 @@
 
             appState.topups.unshift(newTopup);
             lastTopupId = newTopup.id;
-            await persistState(true);
+            // บันทึกลงเครื่องก่อนโดยไม่ส่ง saveFullState ซ้ำซ้อน
+            await persistState(false);
 
             // ยิง API เด้งเข้าชีต Topups และหน้าอนุมัติแอดมินทันทีแบบ Real-time
             if (appState.settings.gasWebAppUrl) {
-                await pushStateToGoogleSheets(true, { action: 'addTopup', topup: newTopup });
+                await pushStateToGoogleSheets(true, {
+                    action: 'addTopup',
+                    topup: newTopup,
+                    fallbackState: appState
+                });
             }
 
             const lineUrl = appState.settings.lineUrl || 'https://line.me/ti/p/~@722mosrh';
@@ -1686,7 +1690,13 @@
             const password = document.getElementById('reg-pass').value.trim();
 
             if (!name || !phone || !password) return;
-            if (appState.users.some(u => u.phone === phone)) {
+
+            // ดึงข้อมูลล่าสุดจากชีตก่อนเช็กเบอร์ซ้ำ
+            if (appState.settings.gasWebAppUrl) {
+                await pullStateFromGoogleSheets(true);
+            }
+
+            if (appState.users.some(u => String(u.phone).trim() === phone)) {
                 showToast('เบอร์โทรศัพท์นี้ถูกใช้งานแล้ว', true);
                 return;
             }
@@ -1708,10 +1718,14 @@
 
             appState.users.push(newUser);
             currentUserId = newUser.userId;
-            await persistState(true);
+            await persistState(false);
 
             if (appState.settings.gasWebAppUrl) {
-                await pushStateToGoogleSheets(true, { action: 'registerUser', user: newUser });
+                await pushStateToGoogleSheets(true, {
+                    action: 'registerUser',
+                    user: newUser,
+                    fallbackState: appState
+                });
             }
 
             applyUserThemeAndFont();
@@ -1724,9 +1738,15 @@
             const ident = document.getElementById('login-phone').value.trim();
             const pass = document.getElementById('login-pass').value.trim();
 
+            // ดึงข้อมูลสมาชิกอัปเดตล่าสุดจาก Google Sheets ก่อนตรวจสอบรหัสผ่าน
+            if (appState.settings.gasWebAppUrl) {
+                showToast('กำลังตรวจสอบข้อมูลบัญชี...');
+                await pullStateFromGoogleSheets(true);
+            }
+
             const user = appState.users.find(u =>
-                (u.phone === ident || u.memberId.toLowerCase() === ident.toLowerCase()) &&
-                u.password === pass
+                (String(u.phone).trim() === ident || String(u.memberId).trim().toLowerCase() === ident.toLowerCase()) &&
+                String(u.password).trim() === pass
             );
 
             if (!user) {
@@ -2691,6 +2711,13 @@
         window.onload = async function () {
             await initDatabase();
             renderApp();
+
+            // ซิงก์ยอดเติมเงินและออเดอร์ใหม่จาก Google Sheets อัตโนมัติทุก 8 วินาทีเมื่อแอดมินเปิดหลังบ้าน
+            setInterval(async () => {
+                if (isAdminAuthenticated && appState.settings && appState.settings.gasWebAppUrl && !isSyncingGas) {
+                    await pullStateFromGoogleSheets(true);
+                }
+            }, 8000);
         };
     </script>
 </body>
