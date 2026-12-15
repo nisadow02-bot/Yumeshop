@@ -427,35 +427,8 @@
         let isSyncingGas = false;
         let adminSaveBanner = null;
 
-        async function persistState(silentSync = true) {
-            let lsOk = false;
-            try {
-                localStorage.setItem(DB_KEY, JSON.stringify(appState));
-                lsOk = true;
-            } catch (e) {
-                console.warn('localStorage full or blocked:', e);
-            }
-            try {
-                window.name = DB_KEY + '::' + JSON.stringify(appState);
-            } catch (e) {}
-            const idbOk = await saveToIDB(appState);
-
-            if (currentUserId) {
-                setCookie(SESSION_COOKIE, currentUserId, 30);
-                try { localStorage.setItem(SESSION_COOKIE, currentUserId); } catch (e) {}
-            } else {
-                setCookie(SESSION_COOKIE, '', -1);
-                try { localStorage.removeItem(SESSION_COOKIE); } catch (e) {}
-            }
-
-            if (silentSync && appState.settings && appState.settings.gasWebAppUrl) {
-                pushStateToGoogleSheets(true);
-            }
-            return lsOk || idbOk;
-        }
-
         async function pushStateToGoogleSheets(silent = false, extraPayload = null) {
-            const url = (appState.settings.gasWebAppUrl || '').trim();
+            const url = (appState.settings.gasWebAppUrl || DEFAULT_GAS_WEB_APP_URL || '').trim();
             if (!url) {
                 if (!silent) showToast('กรุณากรอก Google Apps Script Web App URL ก่อน', true);
                 return false;
@@ -480,7 +453,7 @@
                         const merged = Object.assign({}, def, data.appState);
                         merged.settings = Object.assign({}, def.settings, data.appState.settings || {}, { gasWebAppUrl: url });
                         appState = merged;
-                        await persistState(true);
+                        await persistState(false);
                     }
                     if (!silent) showToast('ซิงก์ข้อมูลลง Google Sheets สำเร็จ!');
                     return true;
@@ -497,7 +470,7 @@
         }
 
         async function pullStateFromGoogleSheets(silent = false) {
-            const url = (appState.settings.gasWebAppUrl || '').trim();
+            const url = (appState.settings.gasWebAppUrl || DEFAULT_GAS_WEB_APP_URL || '').trim();
             if (!url) {
                 if (!silent) showToast('กรุณากรอก Google Apps Script Web App URL ก่อน', true);
                 return false;
@@ -535,6 +508,10 @@
                     }
                     if (!silent) showToast('ดึงข้อมูลล่าสุดจากชีตสำเร็จ!');
                     return true;
+                } else if (data && data.success && !data.hasData) {
+                    // หากชีตยังว่างอยู่ ให้ส่งข้อมูลเริ่มต้นจากเว็บขึ้นชีตอัตโนมัติทันที
+                    await pushStateToGoogleSheets(true);
+                    return false;
                 } else {
                     if (!silent) showToast('ยังไม่มีข้อมูลในชีต ระบบพร้อมส่งข้อมูลขึ้นชีต');
                     return false;
@@ -544,6 +521,33 @@
                 if (!silent) showToast('ดึงข้อมูลจาก Google Sheets ไม่สำเร็จ', true);
                 return false;
             }
+        }
+
+        async function persistState(autoSyncToSheet = true) {
+            let lsOk = false;
+            try {
+                localStorage.setItem(DB_KEY, JSON.stringify(appState));
+                lsOk = true;
+            } catch (e) {
+                console.warn('localStorage full or blocked:', e);
+            }
+            try {
+                window.name = DB_KEY + '::' + JSON.stringify(appState);
+            } catch (e) {}
+            const idbOk = await saveToIDB(appState);
+
+            if (currentUserId) {
+                setCookie(SESSION_COOKIE, currentUserId, 30);
+                try { localStorage.setItem(SESSION_COOKIE, currentUserId); } catch (e) {}
+            } else {
+                setCookie(SESSION_COOKIE, '', -1);
+                try { localStorage.removeItem(SESSION_COOKIE); } catch (e) {}
+            }
+
+            if (autoSyncToSheet && (appState.settings.gasWebAppUrl || DEFAULT_GAS_WEB_APP_URL)) {
+                await pushStateToGoogleSheets(true);
+            }
+            return lsOk || idbOk;
         }
 
         async function initDatabase() {
@@ -566,9 +570,12 @@
                 const def = getDefaultState();
                 appState = Object.assign({}, def, loaded);
                 appState.settings = Object.assign({}, def.settings, loaded.settings || {});
-                if (!appState.settings.gasWebAppUrl && DEFAULT_GAS_WEB_APP_URL) {
+                // บังคับใช้ DEFAULT_GAS_WEB_APP_URL เสมอหากยังไม่มีลิงก์ที่ถูกต้อง
+                if ((!appState.settings.gasWebAppUrl || !appState.settings.gasWebAppUrl.startsWith('http')) && DEFAULT_GAS_WEB_APP_URL) {
                     appState.settings.gasWebAppUrl = DEFAULT_GAS_WEB_APP_URL;
                 }
+            } else if (DEFAULT_GAS_WEB_APP_URL) {
+                appState.settings.gasWebAppUrl = DEFAULT_GAS_WEB_APP_URL;
             }
 
             if (appState.settings.gasWebAppUrl) {
