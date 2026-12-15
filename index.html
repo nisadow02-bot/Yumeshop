@@ -508,12 +508,31 @@
                 const data = await res.json();
                 if (data && data.success && data.hasData && data.appState) {
                     const def = getDefaultState();
-                    const merged = Object.assign({}, def, data.appState);
-                    merged.settings = Object.assign({}, def.settings, data.appState.settings || {}, { gasWebAppUrl: url });
+                    const remote = data.appState;
+                    const merged = Object.assign({}, def, remote);
+                    merged.settings = Object.assign({}, def.settings, remote.settings || {}, { gasWebAppUrl: url });
+
+                    // รวมรายการเติมเงิน (topups) จากทั้งในชีตและในเครื่อง เพื่อไม่ให้รายการใหม่ตกหล่น
+                    const topupMap = new Map();
+                    (appState.topups || []).forEach(t => topupMap.set(t.id, t));
+                    (remote.topups || []).forEach(t => topupMap.set(t.id, t));
+                    merged.topups = Array.from(topupMap.values());
+
+                    // รวมรายชื่อสมาชิก (users)
+                    const userMap = new Map();
+                    (appState.users || []).forEach(u => userMap.set(u.userId, u));
+                    (remote.users || []).forEach(u => userMap.set(u.userId, u));
+                    merged.users = Array.from(userMap.values());
+
                     appState = merged;
                     await persistState(false);
                     applyUserThemeAndFont();
-                    renderApp();
+                    // ป้องกันการวาดหน้าจอทับขณะที่ผู้ใช้กำลังพิมพ์ในช่องกรอกข้อมูล (เช่น รหัสผ่าน)
+                    const activeTag = document.activeElement ? document.activeElement.tagName : '';
+                    const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+                    if (!isTyping) {
+                        renderApp();
+                    }
                     if (!silent) showToast('ดึงข้อมูลล่าสุดจากชีตสำเร็จ!');
                     return true;
                 } else {
@@ -1738,7 +1757,12 @@
             const ident = document.getElementById('login-phone').value.trim();
             const pass = document.getElementById('login-pass').value.trim();
 
-            // ดึงข้อมูลสมาชิกอัปเดตล่าสุดจาก Google Sheets ก่อนตรวจสอบรหัสผ่าน
+            if (!ident || !pass) {
+                showToast('กรุณากรอกข้อมูลให้ครบถ้วน', true);
+                return;
+            }
+
+            // ดึงข้อมูลสมาชิกอัปเดตล่าสุดจาก Google Sheets ก่อนตรวจสอบรหัสผ่าน (โดยไม่ล้างค่าในช่องพิมพ์)
             if (appState.settings.gasWebAppUrl) {
                 showToast('กำลังตรวจสอบข้อมูลบัญชี...');
                 await pullStateFromGoogleSheets(true);
@@ -1875,9 +1899,12 @@
         // =========================================================================
         // 12. ระบบหลังบ้านแอดมิน (Admin Backoffice - 6 เมนูหลัก)
         // =========================================================================
-        function openAdminGate() {
+        async function openAdminGate() {
             if (isAdminAuthenticated) {
                 navigate('admin');
+                if (appState.settings.gasWebAppUrl) {
+                    await pullStateFromGoogleSheets(true);
+                }
                 return;
             }
             openModal(`
@@ -1901,7 +1928,7 @@
             }, 80);
         }
 
-        function verifyAdminPassword(e) {
+        async function verifyAdminPassword(e) {
             e.preventDefault();
             const val = document.getElementById('admin-gate-pass').value;
             if (val === appState.settings.adminPassword) {
@@ -1909,6 +1936,10 @@
                 closeModal();
                 showToast('เข้าสู่ระบบหลังบ้านแอดมินสำเร็จ');
                 navigate('admin');
+                // ดึงรายการเติมเงินและออเดอร์ล่าสุดจาก Google Sheets ทันทีที่เข้าหลังบ้าน
+                if (appState.settings.gasWebAppUrl) {
+                    await pullStateFromGoogleSheets(true);
+                }
             } else {
                 showToast('รหัสผ่านแอดมินไม่ถูกต้อง!', true);
             }
@@ -2714,7 +2745,9 @@
 
             // ซิงก์ยอดเติมเงินและออเดอร์ใหม่จาก Google Sheets อัตโนมัติทุก 8 วินาทีเมื่อแอดมินเปิดหลังบ้าน
             setInterval(async () => {
-                if (isAdminAuthenticated && appState.settings && appState.settings.gasWebAppUrl && !isSyncingGas) {
+                const activeTag = document.activeElement ? document.activeElement.tagName : '';
+                const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+                if (isAdminAuthenticated && !isTyping && appState.settings && appState.settings.gasWebAppUrl && !isSyncingGas) {
                     await pullStateFromGoogleSheets(true);
                 }
             }, 8000);
