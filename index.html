@@ -44,7 +44,6 @@
             transition: background-color 0.25s ease, color 0.25s ease;
         }
 
-        /* กรอบกะทัดรัด 600px x 650px กึ่งกลางหน้าจอ มุมโค้งมน */
         .app-shell {
             width: 100%;
             max-width: 600px;
@@ -84,7 +83,6 @@
             color: var(--text-muted);
         }
 
-        /* Custom Scrollbar */
         .custom-scroll::-webkit-scrollbar {
             width: 5px;
             height: 5px;
@@ -97,7 +95,6 @@
             border-radius: 9999px;
         }
 
-        /* Toast Notification */
         #toast-container {
             position: absolute;
             bottom: 74px;
@@ -112,20 +109,16 @@
 </head>
 <body>
 
-    <!-- กรอบหลักขนาด 600px x 650px -->
     <div id="app-shell" class="app-shell">
         
-        <!-- ส่วนหัว (Header) -->
         <header id="app-header" class="px-4 py-3 border-b theme-border flex items-center justify-between shrink-0">
             <div class="flex items-center gap-2.5 min-w-0">
-                <!-- โลโก้ร้าน -->
                 <div id="header-logo-wrap" class="w-10 h-10 rounded-full theme-card flex items-center justify-center overflow-hidden shrink-0">
                     <i class="fa-solid fa-store text-base"></i>
                 </div>
                 <div class="min-w-0">
                     <div class="flex items-center gap-1.5">
                         <h1 id="header-shop-name" class="font-bold text-base truncate leading-tight">Yume shop</h1>
-                        <!-- ปุ่มทางเข้าหลังบ้านแอดมิน (ไอคอนเช็คถูกเล็กๆ) -->
                         <button onclick="openAdminGate()" title="ระบบหลังบ้านแอดมิน" class="w-5 h-5 rounded-full theme-card flex items-center justify-center text-[10px] hover:opacity-80 transition shrink-0">
                             <i class="fa-solid fa-check"></i>
                         </button>
@@ -134,21 +127,15 @@
                 </div>
             </div>
 
-            <!-- ปุ่มด้านขวาของ Header -->
-            <div id="header-right-actions" class="flex items-center gap-1.5 shrink-0">
-                <!-- แสดงยอดเงินย่อหรือปุ่มเข้าสู่ระบบ -->
-            </div>
+            <div id="header-right-actions" class="flex items-center gap-1.5 shrink-0"></div>
         </header>
 
-        <!-- พื้นที่เนื้อหาหลัก (Scrollable) -->
         <main id="main-content" class="flex-1 overflow-y-auto custom-scroll p-4 space-y-3.5">
             <div class="text-center py-10 text-sm theme-text-muted">กำลังโหลดข้อมูลร้านค้า...</div>
         </main>
 
-        <!-- แถบแจ้งเตือน Toast -->
         <div id="toast-container"></div>
 
-        <!-- แถบเมนูนำทางด้านล่าง 5 ปุ่ม -->
         <nav id="bottom-nav" class="border-t theme-border px-2 py-1.5 grid grid-cols-5 gap-1 shrink-0" style="background-color: var(--bg-frame);">
             <button onclick="navigate('home')" data-tab="home" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-[11px] font-medium transition">
                 <i class="fa-solid fa-house text-sm mb-0.5"></i>
@@ -172,10 +159,8 @@
             </button>
         </nav>
 
-        <!-- หน้าต่าง Modal กลางสำหรับยืนยัน/ดูรูป/กรอกรหัส -->
         <div id="modal-overlay" class="hidden absolute inset-0 bg-black/50 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
             <div id="modal-box" class="w-full max-w-md rounded-3xl p-5 shadow-2xl border theme-border max-h-[88%] overflow-y-auto custom-scroll" style="background-color: var(--bg-frame); color: var(--text-main);">
-                <!-- เนื้อหา Modal -->
             </div>
         </div>
 
@@ -183,7 +168,7 @@
 
     <script>
         // =========================================================================
-        // 0. ใส่ลิงก์ Google Apps Script Web App URL ของคุณเรียบร้อยแล้ว
+        // 0. ลิงก์ Google Apps Script Web App URL
         // =========================================================================
         const DEFAULT_GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbyvZyYVCarkXLQmqI0Hbe4EkxTQdbC0MJzGGSj0EmeIfh3i4Jq2yodJyQ7opY1_S6C6ag/exec';
 
@@ -282,8 +267,7 @@
             }
         }
 
-        // ย่อขนาดรูปภาพอัตโนมัติป้องกันพื้นที่จัดเก็บเต็ม
-        function compressImageFile(file, maxWidth = 360, quality = 0.72) {
+        function compressImageFile(file, maxWidth = 300, quality = 0.65) {
             return new Promise((resolve) => {
                 const reader = new FileReader();
                 reader.onload = (ev) => {
@@ -423,9 +407,17 @@
         let isAdminAuthenticated = false;
         let adminSubTab = 'topups';
         let lastTopupId = null;
-        let pendingSlipBase64 = '';
         let isSyncingGas = false;
         let adminSaveBanner = null;
+
+        function normalizePhone(val) {
+            if (val === null || val === undefined) return '';
+            let s = String(val).trim().replace(/[\s\-']/g, '');
+            if (/^[1-9]\d{8}$/.test(s)) {
+                s = '0' + s;
+            }
+            return s;
+        }
 
         async function pushStateToGoogleSheets(silent = false, extraPayload = null) {
             const url = (appState.settings.gasWebAppUrl || DEFAULT_GAS_WEB_APP_URL || '').trim();
@@ -442,10 +434,13 @@
             try {
                 const res = await fetch(url, {
                     method: 'POST',
+                    redirect: 'follow',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify(payload)
                 });
-                const data = await res.json();
+                const text = await res.text();
+                let data = null;
+                try { data = JSON.parse(text); } catch (e) {}
                 isSyncingGas = false;
                 if (data && data.success) {
                     if (data.appState) {
@@ -458,7 +453,9 @@
                     if (!silent) showToast('ซิงก์ข้อมูลลง Google Sheets สำเร็จ!');
                     return true;
                 } else {
-                    if (!silent) showToast('ซิงก์ไม่สำเร็จ: ' + (data.error || 'Unknown'), true);
+                    const errMsg = (data && data.error) ? data.error : 'ชีตไม่ตอบกลับ JSON (กรุณา Deploy New version)';
+                    if (!silent) showToast('ซิงก์ไม่สำเร็จ: ' + errMsg, true);
+                    else console.warn('GAS Sync failed:', errMsg);
                     return false;
                 }
             } catch (err) {
@@ -477,7 +474,10 @@
             }
             if (!silent) showToast('กำลังดึงข้อมูลล่าสุดจาก Google Sheets...');
             try {
-                const res = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now());
+                const res = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), {
+                    method: 'GET',
+                    redirect: 'follow'
+                });
                 const data = await res.json();
                 if (data && data.success && data.hasData && data.appState) {
                     const def = getDefaultState();
@@ -485,13 +485,11 @@
                     const merged = Object.assign({}, def, remote);
                     merged.settings = Object.assign({}, def.settings, remote.settings || {}, { gasWebAppUrl: url });
 
-                    // รวมรายการเติมเงิน (topups) จากทั้งในชีตและในเครื่อง เพื่อไม่ให้รายการใหม่ตกหล่น
                     const topupMap = new Map();
                     (appState.topups || []).forEach(t => topupMap.set(t.id, t));
                     (remote.topups || []).forEach(t => topupMap.set(t.id, t));
                     merged.topups = Array.from(topupMap.values());
 
-                    // รวมรายชื่อสมาชิก (users)
                     const userMap = new Map();
                     (appState.users || []).forEach(u => userMap.set(u.userId, u));
                     (remote.users || []).forEach(u => userMap.set(u.userId, u));
@@ -500,7 +498,6 @@
                     appState = merged;
                     await persistState(false);
                     applyUserThemeAndFont();
-                    // ป้องกันการวาดหน้าจอทับขณะที่ผู้ใช้กำลังพิมพ์ในช่องกรอกข้อมูล (เช่น รหัสผ่าน)
                     const activeTag = document.activeElement ? document.activeElement.tagName : '';
                     const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
                     if (!isTyping) {
@@ -509,7 +506,6 @@
                     if (!silent) showToast('ดึงข้อมูลล่าสุดจากชีตสำเร็จ!');
                     return true;
                 } else if (data && data.success && !data.hasData) {
-                    // หากชีตยังว่างอยู่ ให้ส่งข้อมูลเริ่มต้นจากเว็บขึ้นชีตอัตโนมัติทันที
                     await pushStateToGoogleSheets(true);
                     return false;
                 } else {
@@ -570,7 +566,6 @@
                 const def = getDefaultState();
                 appState = Object.assign({}, def, loaded);
                 appState.settings = Object.assign({}, def.settings, loaded.settings || {});
-                // บังคับใช้ DEFAULT_GAS_WEB_APP_URL เสมอหากยังไม่มีลิงก์ที่ถูกต้อง
                 if ((!appState.settings.gasWebAppUrl || !appState.settings.gasWebAppUrl.startsWith('http')) && DEFAULT_GAS_WEB_APP_URL) {
                     appState.settings.gasWebAppUrl = DEFAULT_GAS_WEB_APP_URL;
                 }
@@ -807,7 +802,6 @@
             const user = getCurrentUser();
 
             return `
-                <!-- กล่องเวลาเปิด-ปิด & นาฬิกาเรียลไทม์ -->
                 <div class="theme-card rounded-3xl p-3.5 flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2.5">
                         <div class="w-9 h-9 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--bg-frame);">
@@ -824,7 +818,6 @@
                     </div>
                 </div>
 
-                <!-- กล่องแจ้งเตือนสำคัญสีแดงกำกับสลิปก่อนโอนเงิน -->
                 <div class="rounded-3xl p-3.5 bg-rose-50 border border-rose-200 text-rose-900 space-y-2">
                     <div class="flex items-start gap-2">
                         <i class="fa-solid fa-triangle-exclamation text-rose-600 mt-0.5 text-sm shrink-0"></i>
@@ -838,7 +831,6 @@
                     </div>
                 </div>
 
-                <!-- แถบสถานะสมาชิกย่อ -->
                 <div class="theme-card rounded-3xl p-3.5 flex items-center justify-between">
                     ${user ? `
                         <div>
@@ -859,7 +851,6 @@
                     `}
                 </div>
 
-                <!-- เมนูลัด 5 ปุ่ม -->
                 <div class="grid grid-cols-2 gap-2.5">
                     <button onclick="navigate('products')" class="col-span-2 theme-btn-primary rounded-3xl p-4 flex items-center justify-between shadow-sm">
                         <div class="flex items-center gap-3 text-left">
@@ -944,7 +935,6 @@
                         <span class="text-[11px] theme-text-muted">พบ ${filtered.length} รายการ</span>
                     </div>
 
-                    <!-- ช่องค้นหา -->
                     <div class="relative">
                         <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-xs theme-text-muted"></i>
                         <input type="text" value="${escapeHtml(productSearchQuery)}" oninput="productSearchQuery = this.value; renderApp();"
@@ -952,7 +942,6 @@
                             class="w-full pl-9 pr-4 py-2 rounded-full theme-card text-xs focus:outline-none">
                     </div>
 
-                    <!-- แถบกรองหมวดหมู่ -->
                     <div class="flex items-center gap-1.5 overflow-x-auto custom-scroll pb-1">
                         ${categories.map(cat => {
                             const active = productCategoryFilter === cat;
@@ -965,7 +954,6 @@
                         }).join('')}
                     </div>
 
-                    <!-- ตารางสินค้า 4 คอลัมน์ -->
                     ${filtered.length === 0 ? `
                         <div class="theme-card rounded-3xl p-8 text-center space-y-2">
                             <i class="fa-solid fa-basket-shopping text-2xl theme-text-muted"></i>
@@ -978,7 +966,6 @@
                                 return `
                                     <div onclick="openProductDetail('${p.id}')" class="theme-card rounded-2xl p-2 flex flex-col justify-between cursor-pointer hover:opacity-90 transition">
                                         <div>
-                                            <!-- รูปภาพสินค้า หรือไอคอนตะกร้าเปล่าอัตโนมัติ -->
                                             <div class="aspect-square w-full rounded-xl mb-2 flex items-center justify-center overflow-hidden relative" style="background-color: var(--bg-frame);">
                                                 ${p.image ? `
                                                     <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" class="w-full h-full object-cover"
@@ -1038,7 +1025,6 @@
                         <i class="fa-solid fa-arrow-left"></i> กลับไปหน้าสินค้า
                     </button>
 
-                    <!-- ข้อมูลสินค้า -->
                     <div class="theme-card rounded-3xl p-3.5 flex gap-3 items-center">
                         <div onclick="${p.image ? `openImagePreview('${escapeHtml(p.image)}')` : ''}"
                             class="w-20 h-20 rounded-2xl flex items-center justify-center overflow-hidden shrink-0 ${p.image ? 'cursor-zoom-in' : ''}"
@@ -1061,7 +1047,6 @@
                         </div>
                     </div>
 
-                    <!-- เลือกหมายเลขสินค้า (No.1, No.2...) -->
                     <div class="theme-card rounded-3xl p-3.5 space-y-2.5">
                         <div class="flex items-center justify-between">
                             <span class="text-xs font-bold">เลือกหมายเลขที่ต้องการ (เลือกได้หลายรายการ)</span>
@@ -1093,7 +1078,6 @@
                         `}
                     </div>
 
-                    <!-- สรุปยอดและปุ่มสั่งซื้อ -->
                     <div class="theme-card rounded-3xl p-3.5 flex items-center justify-between gap-3">
                         <div>
                             <div class="text-[11px] theme-text-muted">ยอดชำระรวม (${selectedItemNos.length} หมายเลข)</div>
@@ -1201,7 +1185,7 @@
 
             appState.orders.unshift(newOrder);
             selectedItemNos = [];
-            await persistState(true);
+            await persistState(false);
 
             if (appState.settings.gasWebAppUrl) {
                 await pushStateToGoogleSheets(true, {
@@ -1243,7 +1227,6 @@
 
             return `
                 <div class="space-y-3.5">
-                    <!-- ยอดเครดิตคงเหลือ -->
                     <div class="theme-btn-primary rounded-3xl p-4 flex items-center justify-between">
                         <div>
                             <div class="text-xs opacity-80">เครดิตคงเหลือของคุณ (${escapeHtml(user.memberId)})</div>
@@ -1254,7 +1237,6 @@
                         </div>
                     </div>
 
-                    <!-- แถบติดตามสถานะการเติมเงิน 3 ขั้นตอน -->
                     <div class="theme-card rounded-3xl p-3.5 space-y-2.5">
                         <div class="text-xs font-bold">สถานะการเติมเงินล่าสุด</div>
                         <div class="grid grid-cols-3 gap-1.5 text-center text-[10px]">
@@ -1278,14 +1260,12 @@
                         ` : ''}
                     </div>
 
-                    <!-- บัญชีรับเงินและป้าย QR Code (จัดเรียง QR ตรงกลาง ชื่อบัญชีและเลขบัญชีด้านล่าง) -->
                     <div class="theme-card rounded-3xl p-4 space-y-3 text-center">
                         <div class="flex items-center justify-between">
                             <span class="text-xs font-bold">ช่องทางรับโอนเงิน</span>
                             <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold">${escapeHtml(s.bankName)}</span>
                         </div>
 
-                        <!-- ป้าย QR Code ตรงกลาง -->
                         <div class="flex flex-col items-center justify-center py-1">
                             <div onclick="${s.qrImageUrl ? `openImagePreview('${escapeHtml(s.qrImageUrl)}')` : ''}"
                                 class="w-44 h-44 rounded-2xl border theme-border flex items-center justify-center overflow-hidden mx-auto shadow-sm ${s.qrImageUrl ? 'cursor-zoom-in' : ''}"
@@ -1302,7 +1282,6 @@
                             ${s.qrImageUrl ? `<span class="text-[10px] theme-text-muted mt-1.5"><i class="fa-solid fa-magnifying-glass-plus mr-1"></i>แตะที่ป้าย QR Code เพื่อขยายใหญ่</span>` : ''}
                         </div>
 
-                        <!-- ชื่อบัญชีและเลขบัญชีด้านล่าง -->
                         <div class="rounded-2xl p-3 border theme-border space-y-2" style="background-color: var(--bg-frame);">
                             <div>
                                 <div class="text-[10px] theme-text-muted">ชื่อบัญชี</div>
@@ -1319,17 +1298,15 @@
                             </div>
                         </div>
 
-                        <!-- เตือนกำกับสลิป -->
                         <div class="p-2.5 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-2 text-left">
                             <span class="text-[11px] font-semibold text-rose-700">กำกับสลิป: “${escapeHtml(s.slipNoteText)}”</span>
                             <button onclick="copyText('${escapeHtml(s.slipNoteText)}')" class="px-2.5 py-1 rounded-full bg-rose-600 text-white text-[10px] font-semibold shrink-0">คัดลอก</button>
                         </div>
                     </div>
 
-                    <!-- ฟอร์มกรอกยอดเติมเงิน (จำนวนเต็ม) -->
                     <div class="theme-card rounded-3xl p-4 space-y-3">
                         <div class="text-xs font-bold">ระบุจำนวนเงินที่ต้องการเติม (จำนวนเต็มบาท)</div>
-                        <div class="grid grid-cols-4 gap-1.5">
+                    <div class="grid grid-cols-4 gap-1.5">
                             ${[20, 50, 100, 300].map(amt => `
                                 <button onclick="document.getElementById('topup-amount-input').value = ${amt}" class="py-1.5 rounded-full text-xs font-semibold border theme-border hover:opacity-80" style="background-color: var(--bg-frame);">
                                     ฿${amt}
@@ -1337,16 +1314,46 @@
                             `).join('')}
                         </div>
                         <input id="topup-amount-input" type="number" step="1" min="1" placeholder="กรอกจำนวนเงิน เช่น 50"
-                            class="w-full px-4 py-2.5 rounded-full text-xs border theme-border focus:outline-none" style="background-color: var(--bg-frame);">
-                        <button onclick="openTopupConfirmModal()" class="w-full py-2.5 rounded-full theme-btn-primary text-xs font-bold">
-                            สร้างยอดโอน / แจ้งโอนเงิน
-                        </button>
-                    </div>
+                        class="w-full px-4 py-2.5 rounded-full text-xs border theme-border focus:outline-none" style="background-color: var(--bg-frame);">
+                    <button onclick="openTopupConfirmModal()" class="w-full py-2.5 rounded-full theme-btn-primary text-xs font-bold">
+                        สร้างยอดโอน / แจ้งโอนเงิน
+                    </button>
                 </div>
-            `;
-        }
 
-        function openTopupConfirmModal() {
+                <div class="theme-card rounded-3xl p-4 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <div class="text-xs font-bold"><i class="fa-solid fa-clock-rotate-left mr-1"></i> ประวัติการเติมเงินของคุณ</div>
+                        <span class="text-[11px] theme-text-muted">${userTopups.length} รายการ</span>
+                    </div>
+                    ${userTopups.length === 0 ? `
+                        <p class="text-xs theme-text-muted text-center py-3">ยังไม่มีประวัติการเติมเงิน</p>
+                    ` : `
+                        <div class="space-y-2 max-h-56 overflow-y-auto custom-scroll">
+                            ${[...userTopups].reverse().map(t => {
+                                const badgeClass = t.status === 'approved'
+                                    ? 'bg-emerald-100 text-emerald-700'
+                                    : (t.status === 'rejected' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700');
+                                const statusLabel = t.status === 'approved'
+                                    ? 'อนุมัติแล้ว'
+                                    : (t.status === 'rejected' ? 'ถูกปฏิเสธ' : 'รออนุมัติ');
+                                return `
+                                    <div class="rounded-2xl p-3 border theme-border flex items-center justify-between gap-2" style="background-color: var(--bg-frame);">
+                                        <div class="min-w-0">
+                                            <div class="text-xs font-bold text-emerald-600">+฿${Number(t.amount).toLocaleString()}</div>
+                                            <div class="text-[10px] theme-text-muted truncate">${escapeHtml(t.id)} • ${escapeHtml(t.createdAt)}</div>
+                                        </div>
+                                        <span class="px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 ${badgeClass}">${statusLabel}</span>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    `}
+                </div>
+            </div>
+        `;
+    }
+
+    function openTopupConfirmModal() {
             const input = document.getElementById('topup-amount-input');
             const rawVal = input ? input.value.trim() : '';
             const amount = Number(rawVal);
@@ -1412,11 +1419,11 @@
 
             appState.topups.unshift(newTopup);
             lastTopupId = newTopup.id;
-            // บันทึกลงเครื่องก่อนโดยไม่ส่ง saveFullState ซ้ำซ้อน
             await persistState(false);
-            // ยิง API เด้งเข้าชีต Topups, Users และหน้าอนุมัติแอดมินทันทีแบบ Real-time
+
             if (appState.settings.gasWebAppUrl) {
-                await pushStateToGoogleSheets(true, {
+                showToast('กำลังส่งข้อมูลแจ้งโอนเข้าชีต...');
+                await pushStateToGoogleSheets(false, {
                     action: 'addTopup',
                     topup: newTopup,
                     user: user,
@@ -1425,7 +1432,7 @@
             }
 
             const lineUrl = appState.settings.lineUrl || 'https://line.me/ti/p/~@722mosrh';
-            const copyMsg = `แจ้งโอนเงินเติมเครดิต Yume shop\nรหัสรายการ: ${newTopup.id}\nรหัสสมาชิก: ${user.memberId} (${user.name})\nยอดโอน: ฿${Number(amount).toLocaleString()}`;
+            const copyMsg = `ชื่อ: ${user.name}\nID: ${user.memberId}\nยอดเงิน: ฿${Number(amount).toLocaleString()}`;
 
             openModal(`
                 <div class="space-y-4 text-center">
@@ -1434,21 +1441,21 @@
                     </div>
                     <div>
                         <h3 class="text-base font-bold">แจ้งเติมเงิน ฿${Number(amount).toLocaleString()} เรียบร้อยแล้ว!</h3>
-                        <p class="text-xs theme-text-muted mt-1">ระบบส่งรายการแจ้งเตือนไปที่หน้าอนุมัติยอดของแอดมินแล้ว สามารถทัก LINE แอดมินด้านล่างเพื่อส่งสลิปยืนยันได้ทันที</p>
+                        <p class="text-xs theme-text-muted mt-1">กรุณาคัดลอกข้อความด้านล่างแล้วทัก LINE แอดมินเพื่อส่งสลิปยืนยันยอดด้วยนะคะ</p>
                     </div>
                     <div class="theme-card rounded-2xl p-3 text-left text-xs space-y-1">
-                        <div class="flex justify-between"><span class="theme-text-muted">รหัสรายการ:</span><span class="font-bold">${escapeHtml(newTopup.id)}</span></div>
-                        <div class="flex justify-between"><span class="theme-text-muted">ยอดเติมเงิน:</span><span class="font-bold text-emerald-600">฿${Number(amount).toLocaleString()}</span></div>
-                        <div class="flex justify-between"><span class="theme-text-muted">สถานะ:</span><span class="font-bold text-amber-600">รออนุมัติยอด</span></div>
+                        <div><span class="theme-text-muted">ชื่อ:</span> <b class="font-bold">${escapeHtml(user.name)}</b></div>
+                        <div><span class="theme-text-muted">ID:</span> <b class="font-bold">${escapeHtml(user.memberId)}</b></div>
+                        <div><span class="theme-text-muted">ยอดเงิน:</span> <b class="font-bold text-emerald-600">฿${Number(amount).toLocaleString()}</b></div>
                     </div>
                     <a href="${escapeHtml(lineUrl)}" target="_blank" rel="noopener noreferrer"
                         class="w-full py-3 rounded-full bg-[#06C755] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md hover:opacity-95 transition">
                         <i class="fa-brands fa-line text-lg"></i>
-                        <span>ส่งสลิปให้แอดมินทาง LINE เพื่อตรวจสอบยอด</span>
+                        <span>ทัก LINE ไปส่งสลิปให้แอดมินด้วยนะคะ</span>
                     </a>
                     <div class="grid grid-cols-2 gap-2">
                         <button onclick="copyText(${JSON.stringify(copyMsg)})" class="py-2.5 rounded-full theme-card text-xs font-semibold">
-                            <i class="fa-regular fa-copy mr-1"></i>คัดลอกข้อความแจ้งโอน
+                            <i class="fa-regular fa-copy mr-1"></i>คัดลอกข้อความส่งแอดมิน
                         </button>
                         <button onclick="closeModal(); renderApp();" class="py-2.5 rounded-full theme-btn-primary text-xs font-semibold">
                             ตกลง / ปิดหน้าต่าง
@@ -1562,7 +1569,6 @@
 
             return `
                 <div class="space-y-3.5">
-                    <!-- แถบเลือก 3 ตัวเลือกด้านบน -->
                     <div class="theme-card rounded-full p-1 grid grid-cols-3 gap-1">
                         <button onclick="authSubTab = 'login'; renderApp();" class="py-2 rounded-full text-xs font-bold transition ${authSubTab === 'login' ? 'theme-btn-primary' : 'theme-text-muted'}">
                             เข้าสู่ระบบ
@@ -1641,7 +1647,6 @@
 
             return `
                 <div class="space-y-3.5">
-                    <!-- ข้อมูลบัญชีสมาชิก -->
                     <div class="theme-card rounded-3xl p-4 space-y-2.5">
                         <div class="flex items-center justify-between">
                             <div class="flex items-center gap-3">
@@ -1667,7 +1672,6 @@
                         </div>
                     </div>
 
-                    <!-- ตั้งค่าธีมสีส่วนตัว 8 ธีม -->
                     <div class="theme-card rounded-3xl p-4 space-y-2.5">
                         <div class="text-xs font-bold"><i class="fa-solid fa-palette mr-1"></i> เปลี่ยนสีหน้าเว็บส่วนตัว (8 ธีมสี)</div>
                         <div class="grid grid-cols-2 gap-2">
@@ -1688,7 +1692,6 @@
                         </div>
                     </div>
 
-                    <!-- ตั้งค่าฟอนต์ภาษาไทย 6 ฟอนต์ -->
                     <div class="theme-card rounded-3xl p-4 space-y-2.5">
                         <div class="text-xs font-bold"><i class="fa-solid fa-font mr-1"></i> เปลี่ยนฟอนต์ส่วนตัว (6 ฟอนต์ไทย)</div>
                         <div class="grid grid-cols-2 gap-2">
@@ -1712,17 +1715,16 @@
         async function handleRegister(e) {
             e.preventDefault();
             const name = document.getElementById('reg-name').value.trim();
-            const phone = document.getElementById('reg-phone').value.trim();
+            const phone = normalizePhone(document.getElementById('reg-phone').value);
             const password = document.getElementById('reg-pass').value.trim();
 
             if (!name || !phone || !password) return;
 
-            // ดึงข้อมูลล่าสุดจากชีตก่อนเช็กเบอร์ซ้ำ
             if (appState.settings.gasWebAppUrl) {
                 await pullStateFromGoogleSheets(true);
             }
 
-            if (appState.users.some(u => String(u.phone).trim() === phone)) {
+            if (appState.users.some(u => normalizePhone(u.phone) === phone)) {
                 showToast('เบอร์โทรศัพท์นี้ถูกใช้งานแล้ว', true);
                 return;
             }
@@ -1747,7 +1749,8 @@
             await persistState(false);
 
             if (appState.settings.gasWebAppUrl) {
-                await pushStateToGoogleSheets(true, {
+                showToast('กำลังบันทึกข้อมูลสมาชิกลงชีต...');
+                await pushStateToGoogleSheets(false, {
                     action: 'registerUser',
                     user: newUser,
                     fallbackState: appState
@@ -1761,24 +1764,27 @@
 
         async function handleLogin(e) {
             e.preventDefault();
-            const ident = document.getElementById('login-phone').value.trim();
+            const identRaw = document.getElementById('login-phone').value.trim();
+            const identPhone = normalizePhone(identRaw);
             const pass = document.getElementById('login-pass').value.trim();
 
-            if (!ident || !pass) {
+            if (!identRaw || !pass) {
                 showToast('กรุณากรอกข้อมูลให้ครบถ้วน', true);
                 return;
             }
 
-            // ดึงข้อมูลสมาชิกอัปเดตล่าสุดจาก Google Sheets ก่อนตรวจสอบรหัสผ่าน (โดยไม่ล้างค่าในช่องพิมพ์)
             if (appState.settings.gasWebAppUrl) {
                 showToast('กำลังตรวจสอบข้อมูลบัญชี...');
                 await pullStateFromGoogleSheets(true);
             }
 
-            const user = appState.users.find(u =>
-                (String(u.phone).trim() === ident || String(u.memberId).trim().toLowerCase() === ident.toLowerCase()) &&
+            const matchedUsers = appState.users.filter(u =>
+                (normalizePhone(u.phone) === identPhone ||
+                 String(u.phone).trim().replace(/^'/, '') === identRaw ||
+                 String(u.memberId).trim().toLowerCase() === identRaw.toLowerCase()) &&
                 String(u.password).trim() === pass
             );
+            const user = matchedUsers.length > 0 ? matchedUsers[matchedUsers.length - 1] : null;
 
             if (!user) {
                 showToast('ข้อมูลเข้าสู่ระบบหรือรหัสผ่านไม่ถูกต้อง', true);
@@ -1790,7 +1796,7 @@
             }
 
             currentUserId = user.userId;
-            await persistState();
+            await persistState(false);
             applyUserThemeAndFont();
             showToast(`ยินดีต้อนรับคุณ ${user.name}`);
             renderApp();
@@ -1826,7 +1832,7 @@
 
         async function handleLogout() {
             currentUserId = null;
-            await persistState();
+            await persistState(false);
             applyUserThemeAndFont();
             showToast('ออกจากระบบเรียบร้อย');
             renderApp();
@@ -1843,12 +1849,12 @@
         }
 
         async function requestPasswordOtp() {
-            const phone = document.getElementById('forgot-phone').value.trim();
+            const phone = normalizePhone(document.getElementById('forgot-phone').value);
             if (!phone) {
                 showToast('กรุณากรอกเบอร์โทรศัพท์', true);
                 return;
             }
-            const user = appState.users.find(u => u.phone === phone);
+            const user = appState.users.find(u => normalizePhone(u.phone) === phone);
             if (!user) {
                 showToast('ไม่พบเบอร์โทรศัพท์นี้ในระบบ', true);
                 return;
@@ -1873,7 +1879,7 @@
         }
 
         async function confirmResetPasswordWithOtp() {
-            const phone = document.getElementById('forgot-phone').value.trim();
+            const phone = normalizePhone(document.getElementById('forgot-phone').value);
             const otpCode = document.getElementById('reset-otp-code').value.trim();
             const newPass = document.getElementById('reset-new-pass').value.trim();
 
@@ -1882,7 +1888,7 @@
                 return;
             }
 
-            const req = appState.otpRequests.find(r => r.phone === phone && r.otpCode === otpCode && r.status === 'generated');
+            const req = appState.otpRequests.find(r => normalizePhone(r.phone) === phone && r.otpCode === otpCode && r.status === 'generated');
             if (!req) {
                 showToast('รหัส OTP ไม่ถูกต้องหรือยังไม่ได้รับการอนุมัติ', true);
                 return;
@@ -1943,7 +1949,6 @@
                 closeModal();
                 showToast('เข้าสู่ระบบหลังบ้านแอดมินสำเร็จ');
                 navigate('admin');
-                // ดึงรายการเติมเงินและออเดอร์ล่าสุดจาก Google Sheets ทันทีที่เข้าหลังบ้าน
                 if (appState.settings.gasWebAppUrl) {
                     await pullStateFromGoogleSheets(true);
                 }
@@ -1966,6 +1971,9 @@
 
             const pendingTopups = appState.topups.filter(t => t.status === 'pending').length;
             const pendingOtps = appState.otpRequests.filter(r => r.status === 'waiting').length;
+            const totalOrdersCount = (appState.orders || []).length;
+            const totalSalesAmount = (appState.orders || []).reduce((sum, o) => sum + Number(o.totalPrice || 0), 0);
+            const totalSoldAccounts = (appState.orders || []).reduce((sum, o) => sum + ((o.items && o.items.length) || 0), 0);
 
             const adminTabs = [
                 { id: 'topups', label: `อนุมัติเติมเงิน (${pendingTopups})` },
@@ -1986,7 +1994,6 @@
 
             return `
                 <div class="space-y-3.5">
-                    <!-- ส่วนหัวระบบหลังบ้านแอดมิน -->
                     <div class="flex items-center justify-between">
                         <h2 class="text-sm font-bold">ระบบหลังบ้านแอดมิน</h2>
                         <button onclick="logoutAdmin()" class="px-3.5 py-1.5 rounded-full bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 transition">
@@ -1994,7 +2001,21 @@
                         </button>
                     </div>
 
-                    <!-- ปุ่มเมนู 6 รายการแบบตาราง 2 คอลัมน์ ทรงแคปซูลมน -->
+                    <div class="grid grid-cols-3 gap-2">
+                        <div class="theme-card rounded-2xl p-2.5 text-center">
+                            <div class="text-[10px] theme-text-muted">ยอดซื้อขายทั้งหมดในเว็บ</div>
+                            <div class="text-sm font-extrabold mt-0.5">${totalOrdersCount.toLocaleString()} บิล</div>
+                        </div>
+                        <div class="theme-card rounded-2xl p-2.5 text-center">
+                            <div class="text-[10px] theme-text-muted">ยอดขายทั้งหมด</div>
+                            <div class="text-sm font-extrabold text-emerald-600 mt-0.5">฿${totalSalesAmount.toLocaleString()}</div>
+                        </div>
+                        <div class="theme-card rounded-2xl p-2.5 text-center">
+                            <div class="text-[10px] theme-text-muted">ขายไปกี่บัญชี (กี่เฟส)</div>
+                            <div class="text-sm font-extrabold text-blue-600 mt-0.5">${totalSoldAccounts.toLocaleString()} บัญชี</div>
+                        </div>
+                    </div>
+
                     <div class="grid grid-cols-2 gap-2">
                         ${adminTabs.map(t => {
                             const active = adminSubTab === t.id;
@@ -2017,43 +2038,38 @@
                         </div>
                     ` : ''}
 
-                    <!-- เนื้อหาแต่ละแท็บแอดมิน -->
                     <div class="space-y-2.5 pt-0.5">${subContent}</div>
                 </div>
             `;
         }
 
-        // เมนูแอดมิน 1: อนุมัติเติมเงิน
         function renderAdminTopupsTab() {
+            const sortedTopups = [...(appState.topups || [])].sort((a, b) => {
+                const numA = parseInt(String(a.id || '').replace(/\D/g, ''), 10) || 0;
+                const numB = parseInt(String(b.id || '').replace(/\D/g, ''), 10) || 0;
+                if (numB !== numA) return numB - numA;
+                if (a.status === 'pending' && b.status !== 'pending') return -1;
+                if (a.status !== 'pending' && b.status === 'pending') return 1;
+                return 0;
+            });
+
             return `
                 <div class="flex items-center justify-between gap-2 pb-1">
-                    <span class="text-xs font-bold">รายการแจ้งโอนเงิน (${appState.topups.length})</span>
+                    <span class="text-xs font-bold">รายการแจ้งโอนเงิน (${sortedTopups.length})</span>
                     ${appState.settings.gasWebAppUrl ? `
                         <button onclick="pullStateFromGoogleSheets(false)" class="px-3 py-1 rounded-full theme-card text-[11px] font-semibold flex items-center gap-1 hover:opacity-80">
                             <i class="fa-solid fa-rotate text-emerald-600"></i> ดึงยอดล่าสุดจากชีต
                         </button>
                     ` : ''}
                 </div>
-                ${appState.topups.length === 0 ? `
+                ${sortedTopups.length === 0 ? `
                     <div class="theme-card rounded-3xl p-6 text-center text-xs theme-text-muted">ยังไม่มีรายการแจ้งโอนเงิน</div>
-                ` : appState.topups.map(t => `
+                ` : sortedTopups.map(t => `
                     <div class="theme-card rounded-3xl p-4 space-y-3">
                         <div class="flex items-start justify-between gap-2">
-                            <div class="flex items-center gap-2.5">
-                                ${t.slipImage ? `
-                                    <div onclick="openImagePreview('${t.slipImage}')" class="w-12 h-12 rounded-2xl border theme-border overflow-hidden shrink-0 cursor-zoom-in" style="background-color: var(--bg-frame);" title="แตะเพื่อขยายดูสลิป">
-                                        <img src="${t.slipImage}" alt="สลิปโอนเงิน" class="w-full h-full object-cover">
-                                    </div>
-                                ` : ''}
-                                <div>
-                                    <div class="text-xs font-bold">${escapeHtml(t.userName)} (${escapeHtml(t.memberId)})</div>
-                                    <div class="text-[11px] theme-text-muted mt-0.5">${escapeHtml(t.id)} • ${escapeHtml(t.createdAt)}</div>
-                                    ${t.slipImage ? `
-                                        <button onclick="openImagePreview('${t.slipImage}')" class="mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold border theme-border inline-flex items-center gap-1" style="background-color: var(--bg-frame);">
-                                            <i class="fa-solid fa-magnifying-glass-plus text-emerald-600"></i> ดูสลิป
-                                        </button>
-                                    ` : ''}
-                                </div>
+                            <div>
+                                <div class="text-xs font-bold">${escapeHtml(t.userName)} (${escapeHtml(t.memberId)})</div>
+                                <div class="text-[11px] theme-text-muted mt-0.5">${escapeHtml(t.id)} • ${escapeHtml(t.createdAt)}</div>
                             </div>
                             <div class="text-base font-extrabold">฿${Number(t.amount).toLocaleString()}</div>
                         </div>
@@ -2106,11 +2122,9 @@
             renderApp();
         }
 
-        // เมนูแอดมิน 2: จัดการสินค้า & หมวดหมู่
         let newProductImageBase64 = '';
         function renderAdminProductsTab() {
             return `
-                <!-- จัดการหมวดหมู่ -->
                 <div class="theme-card rounded-3xl p-3.5 space-y-2.5">
                     <div class="text-xs font-bold">จัดการหมวดหมู่สินค้า</div>
                     <div class="flex gap-2">
@@ -2128,7 +2142,6 @@
                     </div>
                 </div>
 
-                <!-- เพิ่มสินค้าใหม่ -->
                 <div class="theme-card rounded-3xl p-3.5 space-y-2.5">
                     <div class="text-xs font-bold">เพิ่มสินค้าใหม่</div>
                     <div class="grid grid-cols-2 gap-2">
@@ -2159,7 +2172,6 @@
                     <button onclick="adminAddProduct()" class="w-full py-2.5 rounded-full theme-btn-primary text-xs font-bold">+ บันทึกเพิ่มสินค้า</button>
                 </div>
 
-                <!-- รายการสินค้าที่มีอยู่ -->
                 <div class="space-y-2">
                     <div class="text-xs font-bold">รายการสินค้าทั้งหมด (${appState.products.length})</div>
                     ${appState.products.map(p => {
@@ -2189,7 +2201,7 @@
         function handleNewProductImage(input) {
             const file = input.files[0];
             if (!file) return;
-            compressImageFile(file, 360, 0.72).then(dataUrl => {
+            compressImageFile(file, 300, 0.65).then(dataUrl => {
                 newProductImageBase64 = dataUrl;
                 const urlInput = document.getElementById('admin-prd-img-url');
                 if (urlInput) urlInput.value = '';
@@ -2300,7 +2312,7 @@
         function updateEditProductImg(input, prdId) {
             const file = input.files[0];
             if (!file) return;
-            compressImageFile(file, 360, 0.72).then(async dataUrl => {
+            compressImageFile(file, 300, 0.65).then(async dataUrl => {
                 const p = appState.products.find(x => x.id === prdId);
                 if (p) {
                     p.image = dataUrl;
@@ -2365,7 +2377,6 @@
             renderApp();
         }
 
-        // เมนูแอดมิน 3: เติมสต๊อก & หมายเลข
         let selectedStockProductId = '';
         function renderAdminStockTab() {
             if (!selectedStockProductId && appState.products.length > 0) {
@@ -2446,7 +2457,6 @@
             renderApp();
         }
 
-        // เมนูแอดมิน 4: จัดการสมาชิก
         let adminUserSearch = '';
         function renderAdminUsersTab() {
             const filtered = appState.users.filter(u =>
@@ -2476,6 +2486,7 @@
                             <div class="flex flex-wrap items-center gap-1.5 pt-1">
                                 <button onclick="adminAdjustUserCredit('${u.userId}', 10)" class="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[10px] font-bold">+10฿</button>
                                 <button onclick="adminAdjustUserCredit('${u.userId}', -10)" class="px-2.5 py-1 rounded-full bg-amber-600 text-white text-[10px] font-bold">-10฿</button>
+                                <button onclick="openSetUserCreditModal('${u.userId}')" class="px-2.5 py-1 rounded-full theme-btn-primary text-[10px] font-bold">แก้ไขยอดเงิน</button>
                                 <button onclick="adminToggleBanUser('${u.userId}')" class="px-2.5 py-1 rounded-full ${u.banned ? 'bg-blue-600 text-white' : 'bg-rose-600 text-white'} text-[10px] font-bold ml-auto">
                                     ${u.banned ? 'ปลดระงับบัญชี' : 'ระงับบัญชี'}
                                 </button>
@@ -2484,6 +2495,54 @@
                     `;
                 }).join('')}
             `;
+        }
+
+        function openSetUserCreditModal(userId) {
+            const u = appState.users.find(x => x.userId === userId);
+            if (!u) return;
+            openModal(`
+                <div class="space-y-3.5">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-sm font-bold">แก้ไขยอดเงินของลูกค้า</h3>
+                        <button onclick="closeModal()" class="w-7 h-7 rounded-full theme-card flex items-center justify-center text-xs"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                    <div class="theme-card rounded-2xl p-3 text-xs space-y-1">
+                        <div><span class="theme-text-muted">ลูกค้า:</span> <b>${escapeHtml(u.name)}</b> (${escapeHtml(u.memberId)})</div>
+                        <div><span class="theme-text-muted">เครดิตปัจจุบัน:</span> <b class="text-emerald-600">฿${Number(u.credit).toLocaleString()}</b></div>
+                    </div>
+                    <div class="space-y-1.5">
+                        <label class="text-[11px] font-semibold">ระบุยอดเครดิตใหม่ที่ต้องการ (บาท)</label>
+                        <input id="admin-set-credit-input" type="number" min="0" step="1" value="${Number(u.credit)}"
+                            class="w-full px-3.5 py-2.5 rounded-full text-xs border theme-border focus:outline-none" style="background-color: var(--bg-frame);">
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="closeModal()" class="py-2.5 rounded-full theme-card text-xs font-semibold">ยกเลิก</button>
+                        <button onclick="saveSetUserCredit('${u.userId}')" class="py-2.5 rounded-full bg-emerald-600 text-white text-xs font-bold">บันทึกยอดเงิน</button>
+                    </div>
+                </div>
+            `);
+        }
+
+        async function saveSetUserCredit(userId) {
+            const u = appState.users.find(x => x.userId === userId);
+            if (!u) return;
+            const raw = document.getElementById('admin-set-credit-input')?.value;
+            const newCredit = Number(raw);
+            if (raw === '' || isNaN(newCredit) || newCredit < 0) {
+                setAdminFeedback('ไม่ได้บันทึก: กรุณากรอกยอดเงินเป็นตัวเลข 0 ขึ้นไป', true);
+                closeModal();
+                renderApp();
+                return;
+            }
+            u.credit = newCredit;
+            const saved = await persistState();
+            closeModal();
+            if (saved) {
+                setAdminFeedback(`บันทึกสำเร็จ! ปรับยอดเงินของ ${u.memberId} เป็น ฿${newCredit.toLocaleString()} แล้ว`);
+            } else {
+                setAdminFeedback('บันทึกยอดเงินไม่สำเร็จ', true);
+            }
+            renderApp();
         }
 
         async function adminAdjustUserCredit(userId, delta) {
@@ -2513,7 +2572,6 @@
             renderApp();
         }
 
-        // เมนูแอดมิน 5: คำขอลืมรหัสผ่าน (OTP)
         function renderAdminOtpTab() {
             return `
                 ${appState.otpRequests.length === 0 ? `
@@ -2570,7 +2628,6 @@
             renderApp();
         }
 
-        // เมนูแอดมิน 6: ตั้งค่าร้าน & บัญชี
         function renderAdminSettingsTab() {
             const s = appState.settings;
             return `
@@ -2589,7 +2646,6 @@
                         <input id="set-line-url" type="text" value="${escapeHtml(s.lineUrl)}" class="w-full px-3.5 py-2 rounded-full text-xs border theme-border" style="background-color: var(--bg-frame);">
                     </div>
 
-                    <!-- โลโก้ร้าน -->
                     <div class="space-y-1.5 pt-1 border-t theme-border">
                         <label class="text-[11px] font-bold">โลโก้ร้าน (ใส่ลิงก์รูปภาพ หรืออัปโหลดไฟล์)</label>
                         <div class="flex items-center gap-2">
@@ -2606,7 +2662,6 @@
                         </div>
                     </div>
 
-                    <!-- ป้ายคิวอาร์โค้ดชำระเงิน -->
                     <div class="space-y-1.5 pt-1 border-t theme-border">
                         <label class="text-[11px] font-bold">ป้าย QR Code ชำระเงิน (ใส่ลิงก์รูปภาพ หรืออัปโหลดไฟล์)</label>
                         <div class="flex items-center gap-2">
@@ -2659,7 +2714,7 @@
         function uploadSettingImage(input, field) {
             const file = input.files[0];
             if (!file) return;
-            compressImageFile(file, 450, 0.75).then(async dataUrl => {
+            compressImageFile(file, 360, 0.7).then(async dataUrl => {
                 appState.settings[field] = dataUrl;
                 const saved = await persistState();
                 if (saved) {
@@ -2750,7 +2805,6 @@
             await initDatabase();
             renderApp();
 
-            // ซิงก์ยอดเติมเงินและออเดอร์ใหม่จาก Google Sheets อัตโนมัติทุก 8 วินาทีเมื่อแอดมินเปิดหลังบ้าน
             setInterval(async () => {
                 const activeTag = document.activeElement ? document.activeElement.tagName : '';
                 const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
